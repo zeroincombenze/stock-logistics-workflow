@@ -37,6 +37,7 @@ class TestPackagePreparationLine(TransactionCase):
             'product_uom_qty': quantity,
             'product_uom_id': product and product.uom_id.id or False,
             'package_preparation_id': preparation.id,
+            'note': 'note',
             })
 
     def _create_preparation(self, pickings=None):
@@ -130,6 +131,8 @@ class TestPackagePreparationLine(TransactionCase):
         self.assertEqual(
             self.preparation.picking_ids[0].move_lines[0].product_id,
             self.product2)
+        for line in self.preparation.line_ids:
+            self.assertEqual(line.note, 'note')
 
     def test_remove_picking_from_package_preparation(self):
         # Remove picking from package preparation to test what happens
@@ -139,6 +142,19 @@ class TestPackagePreparationLine(TransactionCase):
         self.preparation.picking_ids = [
             (6, 0, [self.picking.id, self.picking2.id])]
         self.preparation.picking_ids = [(3, self.picking.id)]
+        self.assertEquals(len(self.preparation.line_ids), 1)
+
+    def test_edit_picking_from_package_preparation(self):
+        # Edit picking in package preparation to test what happens
+        # to package preparation line
+        self.picking2 = self._create_picking()
+        self._create_move(self.picking2, self.product2)
+        self.preparation.write({
+            'picking_ids': [
+                (6, 0, [self.picking.id, self.picking2.id])]})
+        self.preparation.write({
+            'picking_ids': [
+                (1, self.picking.id, {'name': 'Test change name'})]})
         self.assertEquals(len(self.preparation.line_ids), 1)
 
     def test_standard_flow_with_detail_with_lot(self):
