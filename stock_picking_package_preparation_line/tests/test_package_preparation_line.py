@@ -9,41 +9,52 @@ from odoo.tests.common import TransactionCase
 
 
 class TestPackagePreparationLine(TransactionCase):
-
     def _create_picking(self):
-        return self.env['stock.picking'].create({
-            'partner_id': self.partner.id,
-            'picking_type_id': self.env.ref('stock.picking_type_out').id,
-            'location_id': self.src_location.id,
-            'location_dest_id': self.dest_location.id,
-            })
+        return self.env['stock.picking'].create(
+            {
+                'partner_id': self.partner.id,
+                'picking_type_id': self.env.ref('stock.picking_type_out').id,
+                'location_id': self.src_location.id,
+                'location_dest_id': self.dest_location.id,
+            }
+        )
 
     def _create_move(self, picking, product, quantity=1.0):
-        return self.env['stock.move'].create({
-            'name': '/',
-            'picking_id': picking.id,
-            'product_id': product.id,
-            'product_uom_qty': quantity,
-            'product_uom': product.uom_id.id,
-            'location_id': self.src_location.id,
-            'location_dest_id': self.dest_location.id,
-            'partner_id': self.partner.id,
-            })
+        return self.env['stock.move'].create(
+            {
+                'name': '/',
+                'picking_id': picking.id,
+                'product_id': product.id,
+                'product_uom_qty': quantity,
+                'product_uom': product.uom_id.id,
+                'location_id': self.src_location.id,
+                'location_dest_id': self.dest_location.id,
+                'partner_id': self.partner.id,
+            }
+        )
 
     def _create_line(self, preparation, product=None, quantity=0):
-        return self.env['stock.picking.package.preparation.line'].create({
-            'name': 'test',
-            'product_id': product and product.id or False,
-            'product_uom_qty': quantity,
-            'product_uom_id': product and product.uom_id.id or False,
-            'package_preparation_id': preparation.id,
-            'note': 'note',
-            })
+        return self.env['stock.picking.package.preparation.line'].create(
+            {
+                'name': 'test',
+                'product_id': product and product.id or False,
+                'product_uom_qty': quantity,
+                'product_uom_id': product and product.uom_id.id or False,
+                'package_preparation_id': preparation.id,
+                'note': 'note',
+            }
+        )
 
     def _create_preparation(self, pickings=None):
-        values = {'partner_id': self.partner.id, }
+        values = {
+            'partner_id': self.partner.id,
+        }
         if pickings:
-            values.update({'picking_ids': [(6, 0, pickings.ids)], })
+            values.update(
+                {
+                    'picking_ids': [(6, 0, pickings.ids)],
+                }
+            )
         return self.env['stock.picking.package.preparation'].create(values)
 
     def setUp(self):
@@ -67,7 +78,15 @@ class TestPackagePreparationLine(TransactionCase):
     def test_auto_line_creation(self):
         # Add a picking in preparation
         # Test if a preparation line is created for the stock move
-        self.preparation.picking_ids = [(6, 0, [self.picking.id, ])]
+        self.preparation.picking_ids = [
+            (
+                6,
+                0,
+                [
+                    self.picking.id,
+                ],
+            )
+        ]
         self.assertEquals(len(self.preparation.line_ids), 1)
 
     def test_move_and_picking_create_from_line(self):
@@ -81,14 +100,14 @@ class TestPackagePreparationLine(TransactionCase):
         # name
         self.assertEquals(
             self.preparation.picking_ids[0].move_lines[0].name,
-            self.preparation.line_ids[0].name
-            )
-        # Check if stock move and package preparation line have the some
+            self.preparation.line_ids[0].name,
+        )
+        # Check if stock move and package preparation line have the same
         # quantity
         self.assertEquals(
             self.preparation.picking_ids[0].move_lines[0].product_uom_qty,
-            self.preparation.line_ids[0].product_uom_qty
-            )
+            self.preparation.line_ids[0].product_uom_qty,
+        )
 
     def test_change_qty_on_preparation_line(self):
         # Create a Preparation Line, then change qty on line
@@ -98,8 +117,7 @@ class TestPackagePreparationLine(TransactionCase):
         # Modify qty on line
         test_line = self.preparation.line_ids[0]
         test_line.product_uom_qty = 4.0
-        self.assertEquals(test_line.product_uom_qty,
-                          test_line.move_id.product_qty)
+        self.assertEquals(test_line.product_uom_qty, test_line.move_id.product_qty)
 
     def test_change_on_stock_move(self):
         # Change information on a stock move related with package
@@ -108,14 +126,16 @@ class TestPackagePreparationLine(TransactionCase):
         self.preparation.action_put_in_pack()
         # Change stock move name
         self.preparation.line_ids[0].move_id.name = 'Changed for test'
-        self.assertEquals(self.preparation.line_ids[0].name,
-                          self.preparation.line_ids[0].move_id.name)
+        self.assertEquals(
+            self.preparation.line_ids[0].name, self.preparation.line_ids[0].move_id.name
+        )
 
     def test_change_stock_move_quantity(self):
         # Create a package preparation line with relative stock move
         # to test a change on stock move quantity
         self._create_line(self.preparation, self.product2, 2.0)
         self.preparation.action_put_in_pack()
+        self.assertEquals(self.preparation.line_ids[0].product_uom_qty, 2.0)
         self.preparation.line_ids[0].move_id.product_uom_qty = 3.0
         self.assertEquals(self.preparation.line_ids[0].product_uom_qty, 3.0)
 
@@ -129,8 +149,8 @@ class TestPackagePreparationLine(TransactionCase):
         self.assertEqual(len(self.preparation.picking_ids[0].move_lines), 1)
         # Check product on move line is the same
         self.assertEqual(
-            self.preparation.picking_ids[0].move_lines[0].product_id,
-            self.product2)
+            self.preparation.picking_ids[0].move_lines[0].product_id, self.product2
+        )
         for line in self.preparation.line_ids:
             self.assertEqual(line.note, 'note')
 
@@ -139,8 +159,7 @@ class TestPackagePreparationLine(TransactionCase):
         # to package preparation line
         self.picking2 = self._create_picking()
         self._create_move(self.picking2, self.product2)
-        self.preparation.picking_ids = [
-            (6, 0, [self.picking.id, self.picking2.id])]
+        self.preparation.picking_ids = [(6, 0, [self.picking.id, self.picking2.id])]
         self.preparation.picking_ids = [(3, self.picking.id)]
         self.assertEquals(len(self.preparation.line_ids), 1)
 
@@ -149,22 +168,24 @@ class TestPackagePreparationLine(TransactionCase):
         # to package preparation line
         self.picking2 = self._create_picking()
         self._create_move(self.picking2, self.product2)
-        self.preparation.write({
-            'picking_ids': [
-                (6, 0, [self.picking.id, self.picking2.id])]})
-        self.preparation.write({
-            'picking_ids': [
-                (1, self.picking.id, {'name': 'Test change name'})]})
+        self.preparation.write(
+            {'picking_ids': [(6, 0, [self.picking.id, self.picking2.id])]}
+        )
+        self.preparation.write(
+            {'picking_ids': [(1, self.picking.id, {'name': 'Test change name'})]}
+        )
         self.assertEquals(len(self.preparation.line_ids), 1)
 
     def test_standard_flow_with_detail_with_lot(self):
         # Test a standard flow of a package preparation but add a lot
         # on detail
         # Create a lot
-        lot = self.env['stock.production.lot'].create({
-            'name': self.product1.name,
-            'product_id': self.product1.id,
-            })
+        lot = self.env['stock.production.lot'].create(
+            {
+                'name': self.product1.name,
+                'product_id': self.product1.id,
+            }
+        )
         # Add a line in preparation with lot
         line = self._create_line(self.preparation, self.product1, 2.0)
         # Assign lot to line
@@ -175,16 +196,14 @@ class TestPackagePreparationLine(TransactionCase):
         self.assertEqual(len(self.preparation.pack_operation_ids), 1)
         # Check Lot on Operation
         self.assertEqual(
-            self.preparation.pack_operation_ids[0].pack_lot_ids[0].lot_id.id,
-            lot.id)
+            self.preparation.pack_operation_ids[0].pack_lot_ids[0].lot_id.id, lot.id
+        )
         # Package Done
         self.preparation.action_done()
         # Check lot on quants of stock move
         self.assertEqual(
-            self.preparation.picking_ids[0].move_lines[0].
-            quant_ids[0].lot_id.id,
-            lot.id)
+            self.preparation.picking_ids[0].move_lines[0].quant_ids[0].lot_id.id, lot.id
+        )
         self.assertEqual(
-            self.preparation.picking_ids[0].move_lines[0].
-            quant_ids[1].lot_id.id,
-            lot.id)
+            self.preparation.picking_ids[0].move_lines[0].quant_ids[1].lot_id.id, lot.id
+        )

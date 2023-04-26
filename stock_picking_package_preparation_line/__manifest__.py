@@ -6,7 +6,7 @@
 # License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
 {
     'name': 'Stock Picking Package Preparation Line',
-    'version': '10.0.1.0.4',
+    'version': '10.0.1.0.5',
     'category': 'Warehouse Management',
     'author': 'Odoo Community Association (OCA), SHS-AV s.r.l., other subjects',
     'website': 'https://www.zeroincombenze.it/servizi-le-imprese/software-gestionale/',

@@ -10,32 +10,39 @@ import odoo.addons.decimal_precision as dp
 
 
 class StockPickingPackagePreparationLine(models.Model):
-
     _name = 'stock.picking.package.preparation.line'
     _description = 'Package Preparation Line'
     _order = 'sequence asc'
 
     package_preparation_id = fields.Many2one(
-        'stock.picking.package.preparation', string='Package Preparation',
-        ondelete='cascade', required=True)
+        'stock.picking.package.preparation',
+        string='Package Preparation',
+        ondelete='cascade',
+        required=True,
+    )
     name = fields.Text(string='Description', required=True)
-    move_id = fields.Many2one('stock.move', string='Stock Move',
-                              ondelete='cascade')
+    move_id = fields.Many2one('stock.move', string='Stock Move', ondelete='cascade')
     product_id = fields.Many2one('product.product', string='Product')
     product_uom_qty = fields.Float(
         digits=dp.get_precision('Product Unit of Measure'),
         string="Quantity",
         help="If you change this quantity for a 'ready' picking, the system "
-             "will not generate a back order, but will just deliver the new "
-             "quantity")
+        "will not generate a back order, but will just deliver the new "
+        "quantity",
+    )
     product_uom_id = fields.Many2one('product.uom', string="UoM")
     lot_id = fields.Many2one(
-        'stock.production.lot', 'Lot',
-        help="Used to specify lot when line is created using package "
-             "preparation")
+        'stock.production.lot',
+        'Lot',
+        help="Used to specify lot when line is created using package " "preparation",
+    )
     lot_ids = fields.Many2many(
-        'stock.production.lot', related='move_id.lot_ids', readonly=True,
-        string="Moved lots", help="Lots effectively linked to stock move")
+        'stock.production.lot',
+        related='move_id.lot_ids',
+        readonly=True,
+        string="Moved lots",
+        help="Lots effectively linked to stock move",
+    )
     sequence = fields.Integer(default=10)
     note = fields.Text()
 
@@ -45,8 +52,7 @@ class StockPickingPackagePreparationLine(models.Model):
         if 'product_uom_qty' in values and self.move_id:
             if self.move_id.product_uom_qty != values['product_uom_qty']:
                 # perform a new reservation with the new quantity
-                move_context = self.move_id.with_context(
-                    skip_update_line_ids=True)
+                move_context = self.move_id.with_context(skip_update_line_ids=True)
                 move_context.picking_id.do_unreserve()
                 move_context.product_uom_qty = values['product_uom_qty']
                 move_context.picking_id.action_assign()
@@ -73,17 +79,19 @@ class StockPickingPackagePreparationLine(models.Model):
                     continue
                 # search if the move is related with a
                 # PackagePreparationLine, yet. If not, create a new line
-                if not self.search([('move_id', '=', move_line.id)],
-                                   count=True):
-                    lines.append({
-                        'move_id': move_line.id,
-                        'name': move_line.name,
-                        'product_id': move_line.product_id.id,
-                        'product_uom_qty': move_line.product_uom_qty,
-                        'product_uom_id': move_line.product_uom.id,
-                        'lot_id': move_line.lot_ids[0].id
-                        if len(move_line.lot_ids) == 1 else False,
-                        })
+                if not self.search([('move_id', '=', move_line.id)], count=True):
+                    lines.append(
+                        {
+                            'move_id': move_line.id,
+                            'name': move_line.name,
+                            'product_id': move_line.product_id.id,
+                            'product_uom_qty': move_line.product_uom_qty,
+                            'product_uom_id': move_line.product_uom.id,
+                            'lot_id': move_line.lot_ids[0].id
+                            if len(move_line.lot_ids) == 1
+                            else False,
+                        }
+                    )
         return lines
 
     @api.multi
@@ -94,6 +102,5 @@ class StockPickingPackagePreparationLine(models.Model):
             'product_id': self.product_id.id,
             'product_uom_qty': self.product_uom_qty,
             'product_uom': self.product_uom_id.id,
-            'restrict_lot_id': self.lot_id.id
-            if self.lot_id else False,
-            }
+            'restrict_lot_id': self.lot_id.id if self.lot_id else False,
+        }

@@ -11,12 +11,13 @@ from odoo.exceptions import UserError
 
 
 class StockPickingPackagePreparation(models.Model):
-
     _inherit = 'stock.picking.package.preparation'
 
-    FIELDS_STATES = {'done': [('readonly', True)],
-                     'in_pack': [('readonly', True)],
-                     'cancel': [('readonly', True)]}
+    FIELDS_STATES = {
+        'done': [('readonly', True)],
+        'in_pack': [('readonly', True)],
+        'cancel': [('readonly', True)],
+    }
 
     picking_type_id = fields.Many2one(related='picking_ids.picking_type_id')
     line_ids = fields.One2many(
@@ -24,18 +25,29 @@ class StockPickingPackagePreparation(models.Model):
         'package_preparation_id',
         string='Details',
         copy=False,
-        states=FIELDS_STATES)
+        states=FIELDS_STATES,
+    )
 
     @api.multi
     def _update_line_ids(self):
-        # Update package lines according to pickings.
-        # Lines with move_id will be updated
-        # Lines without move_id not be touched
         line_model = self.env['stock.picking.package.preparation.line']
         for pack in self:
             for line in pack.line_ids:
                 if line.move_id:
-                    line.unlink()
+                    if line.move_id.state == 'cancel':
+                        line.unlink()
+                    else:
+                        line.write(
+                            {
+                                'name': line.move_id.name,
+                                'product_id': line.move_id.product_id.id,
+                                'product_uom_qty': line.move_id.product_uom_qty,
+                                'product_uom_id': line.move_id.product_uom.id,
+                                'lot_id': line.move_id.lot_ids[0].id
+                                if len(line.move_id.lot_ids) == 1
+                                else False,
+                            }
+                        )
             package_preparation_lines = (
                 line_model._prepare_lines_from_pickings(
                     [p.id for p in pack.picking_ids]))
@@ -66,16 +78,13 @@ class StockPickingPackagePreparation(models.Model):
                     picking_ids.append(pick_tuple[1])
             package_preparation_lines = self.env[
                 'stock.picking.package.preparation.line'
-                ]._prepare_lines_from_pickings(picking_ids)
+            ]._prepare_lines_from_pickings(picking_ids)
             if package_preparation_lines:
                 origin_lines = []
                 if 'line_ids' in values:
                     origin_lines = values.get('line_ids', [])
-                origin_lines += [
-                    (0, 0, v) for v in package_preparation_lines]
-                values.update({
-                    'line_ids': origin_lines
-                })
+                origin_lines += [(0, 0, v) for v in package_preparation_lines]
+                values.update({'line_ids': origin_lines})
         return values
 
     @api.multi
@@ -86,7 +95,8 @@ class StockPickingPackagePreparation(models.Model):
         """
         if values.get('picking_ids', False):
             package_preparation_line_model = self.env[
-                'stock.picking.package.preparation.line']
+                'stock.picking.package.preparation.line'
+            ]
             # Collect new pickings to read the change
             changed_picking_ids = []
             for picking_ids in values['picking_ids']:
@@ -97,14 +107,19 @@ class StockPickingPackagePreparation(models.Model):
             for pack in self:
                 # Collect deleted pickings
                 # to delete package preparation lines
-                move_ids = [m.id
-                            for p in pack.picking_ids
-                            if p.id not in changed_picking_ids
-                            for m in p.move_lines]
+                move_ids = [
+                    m.id
+                    for p in pack.picking_ids
+                    if p.id not in changed_picking_ids
+                    for m in p.move_lines
+                ]
                 if move_ids:
                     package_lines = package_preparation_line_model.search(
-                        [('move_id', 'in', move_ids),
-                         ('package_preparation_id', '=', pack.id)])
+                        [
+                            ('move_id', 'in', move_ids),
+                            ('package_preparation_id', '=', pack.id),
+                        ]
+                    )
                     package_lines.unlink()
         values = self._update_line_vals(values)
         res = super(StockPickingPackagePreparation, self).write(values)
@@ -117,9 +132,10 @@ class StockPickingPackagePreparation(models.Model):
         # a product in the values
         picking_model = self.env['stock.picking']
         move_model = self.env['stock.move']
-        default_picking_type = self.env.user.company_id.\
-            default_picking_type_for_package_preparation_id or \
-            self.env.ref('stock.picking_type_out')
+        default_picking_type = (
+            self.env.user.company_id.default_picking_type_for_package_preparation_id
+            or self.env.ref('stock.picking_type_out')
+        )
         pack_model = self.env['stock.pack.operation']
         operation_lot = self.env['stock.pack.operation.lot']
         for package in self:
@@ -130,22 +146,23 @@ class StockPickingPackagePreparation(models.Model):
                 # recreate picking and move again
                 if line.product_id and not line.move_id:
                     move_data = line.get_move_data()
-                    move_data.update({
-                        'partner_id': package.partner_id.id,
-                        'location_id':
-                            picking_type.default_location_src_id.id,
-                        'location_dest_id':
-                            picking_type.default_location_dest_id.id,
-                        })
+                    move_data.update(
+                        {
+                            'partner_id': package.partner_id.id,
+                            'location_id': picking_type.default_location_src_id.id,
+                            'location_dest_id': picking_type.default_location_dest_id.id,
+                        }
+                    )
                     moves.append((line, move_data))
             if moves:
                 if (
-                    not picking_type.default_location_src_id or
-                    not picking_type.default_location_dest_id
+                    not picking_type.default_location_src_id
+                    or not picking_type.default_location_dest_id
                 ):
                     msg = _(
                         'Cannot find a default location for picking type: %s'
-                        % picking_type.name)
+                        % picking_type.name
+                    )
                     raise UserError(msg)
                 picking_data = {
                     'move_type': 'direct',
@@ -153,11 +170,9 @@ class StockPickingPackagePreparation(models.Model):
                     'company_id': package.company_id.id,
                     'date': package.date,
                     'picking_type_id': picking_type.id,
-                    'location_id':
-                        picking_type.default_location_src_id.id,
-                    'location_dest_id':
-                        picking_type.default_location_dest_id.id,
-                    }
+                    'location_id': picking_type.default_location_src_id.id,
+                    'location_dest_id': picking_type.default_location_dest_id.id,
+                }
                 picking = picking_model.create(picking_data)
                 for line, move_data in moves:
                     move_data.update({'picking_id': picking.id})
@@ -165,21 +180,25 @@ class StockPickingPackagePreparation(models.Model):
                     line.move_id = move.id
                     # Create pack to force lot
                     if line.lot_id:
-                        operation = pack_model.create({
-                            'product_id': line.product_id.id,
-                            'product_uom_id': line.product_uom_id.id,
-                            'product_qty': line.product_uom_qty,
-                            'qty_done': line.product_uom_qty,
-                            'location_id': move_data['location_id'],
-                            'location_dest_id': move_data['location_dest_id'],
-                            'date': datetime.now(),
-                            'picking_id': picking.id,
-                            })
-                        operation_lot.create({
-                            'operation_id': operation.id,
-                            'qty': line.product_uom_qty,
-                            'lot_id': line.lot_id.id,
-                        })
+                        operation = pack_model.create(
+                            {
+                                'product_id': line.product_id.id,
+                                'product_uom_id': line.product_uom_id.id,
+                                'product_qty': line.product_uom_qty,
+                                'qty_done': line.product_uom_qty,
+                                'location_id': move_data['location_id'],
+                                'location_dest_id': move_data['location_dest_id'],
+                                'date': datetime.now(),
+                                'picking_id': picking.id,
+                            }
+                        )
+                        operation_lot.create(
+                            {
+                                'operation_id': operation.id,
+                                'qty': line.product_uom_qty,
+                                'lot_id': line.lot_id.id,
+                            }
+                        )
                 # Set the picking as "To DO" and try to set it as
                 # assigned
                 # skip_update_line_ids because picking is created based on
@@ -189,8 +208,11 @@ class StockPickingPackagePreparation(models.Model):
                 # Show an error if a picking is not confirmed
                 if picking.state not in ['confirmed', 'assigned']:
                     raise UserError(
-                        _('Impossible to create confirmed picking. '
-                          'Please Check products availability!'))
+                        _(
+                            'Impossible to create confirmed picking. '
+                            'Please Check products availability!'
+                        )
+                    )
                 picking.action_assign()
                 # Force assign if a picking is not assigned
                 if picking.state != 'assigned':
@@ -198,8 +220,11 @@ class StockPickingPackagePreparation(models.Model):
                 # Show an error if a picking is not assigned
                 if picking.state != 'assigned':
                     raise UserError(
-                        _('Impossible to create confirmed picking. '
-                          'Please Check products availability!'))
+                        _(
+                            'Impossible to create confirmed picking. '
+                            'Please Check products availability!'
+                        )
+                    )
                 # Add the relation between the new picking
                 # and PackagePreparation
                 package.picking_ids = [(4, picking.id)]

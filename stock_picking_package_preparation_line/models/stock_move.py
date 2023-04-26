@@ -12,9 +12,11 @@ class StockMove(models.Model):
     def get_packs(self):
         self.ensure_one()
         pack_line_model = self.env['stock.picking.package.preparation.line']
-        pack_lines = pack_line_model.search([
-            ('move_id', '=', self.id),
-            ])
+        pack_lines = pack_line_model.search(
+            [
+                ('move_id', '=', self.id),
+            ]
+        )
         return pack_lines.mapped('package_preparation_id')
 
     @api.multi
