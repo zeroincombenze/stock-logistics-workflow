@@ -1,4 +1,5 @@
 product-attribute
 stock-logistics-warehouse
-stock-logistics-workflow
-webkit-tools
+partner-contact
+server-tools
+delivery-carrier
